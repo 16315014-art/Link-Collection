@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COMMAND LAUNCHER // Cyber Cockpit</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800&family=Noto+Sans+JP:wght@700;800;900&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+                        orbitron: ['"Orbitron"', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        :root {
+            --active-rgb: 0, 240, 255;
+        }
+
+        /* 深宇宙オブシディアン背景（ボタンの立体発光を最大限に引き立てる高コントラスト設計） */
+        body {
+            background: radial-gradient(circle at 50% 45%, #060b16 0%, #03060e 58%, #02040a 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* =========================================================
+           背景・HUD装飾レイヤー（z-index: 1〜5 / pointer-events: none）
+           ========================================================= */
+        .cyber-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background-size: 54px 54px;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+            mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%);
+            -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%);
+        }
+
+        .ambient-aura {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(86vw, 760px);
+            height: min(86vw, 760px);
+            border-radius: 9999px;
+            z-index: 2;
+            pointer-events: none;
+            filter: blur(110px);
+            background: radial-gradient(circle, rgba(var(--active-rgb), 0.14) 0%, rgba(15, 23, 42, 0.04) 52%, transparent 74%);
+            transition: background 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        #starfield {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .hud-frame {
+            position: fixed;
+            inset: 14px;
+            z-index: 5;
+            pointer-events: none;
+        }
+        @media (min-width: 640px) {
+            .hud-frame {
+                inset: 24px;
+            }
+        }
+        .hud-corner {
+            border-color: rgba(var(--active-rgb), 0.42);
+            box-shadow: 0 0 14px rgba(var(--active-rgb), 0.16);
+            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }
+
+        /* =========================================================
+           メインステージ（z-index: 20 / pointer-events: auto）
+           ========================================================= */
+        .cockpit-stage {
+            position: relative;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        /* =========================================================
+           ビュー切り替えアニメーション（CSS競合ゼロ設計）
+           ========================================================= */
+        .view-panel {
+            display: none;
+            opacity: 0;
+            transform: translateY(14px) scale(0.97);
+            transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            width: 100%;
+        }
+        .view-panel.is-active {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .view-panel.is-visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        /* =========================================================
+           高コントラスト正円ネオンオーブボタン
+           ========================================================= */
+        @keyframes spinCW {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes spinCCW {
+            0% { transform: rotate(360deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        .orb-btn {
+            --rgb: 0, 240, 255;
+            --spot-x: 50%;
+            --spot-y: 22%;
+            --rx: 0deg;
+            --ry: 0deg;
+            --scale: 1;
+            --ty: 0px;
+
+            position: relative;
+            aspect-ratio: 1 / 1;
+            border-radius: 9999px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            user-select: none;
+            overflow: hidden;
+            transform-style: preserve-3d;
+            transform: perspective(750px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--ty)) scale(var(--scale));
+            background:
+                radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.07) 36%, transparent 60%),
+                radial-gradient(circle at 50% 45%, rgba(var(--rgb), 0.46) 0%, rgba(var(--rgb), 0.24) 56%, rgba(8, 13, 26, 0.95) 100%);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 2px solid rgba(var(--rgb), 0.9);
+            box-shadow:
+                inset 0 2px 5px rgba(255, 255, 255, 0.6),
+                inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+                inset 0 -12px 24px rgba(0, 0, 0, 0.78),
+                inset 0 0 28px rgba(var(--rgb), 0.45),
+                0 20px 42px -6px rgba(0, 0, 0, 0.96),
+                0 0 32px -2px rgba(var(--rgb), 0.46);
+            transition:
+                transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.3s ease,
+                background 0.3s ease;
+        }
+
+        /* ボタン内部の装飾・ラベルはすべて pointer-events: none でクリック透過 */
+        .orb-btn > * {
+            pointer-events: none;
+        }
+
+        .orb-btn:hover,
+        .orb-btn:focus-visible {
+            --scale: 1.07;
+            --ty: -6px;
+            outline: none;
+            border-color: #ffffff;
+            background:
+                radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.14) 38%, transparent 62%),
+                radial-gradient(circle at 50% 45%, rgba(var(--rgb), 0.68) 0%, rgba(var(--rgb), 0.36) 58%, rgba(12, 18, 34, 0.92) 100%);
+            box-shadow:
+                inset 0 2px 7px rgba(255, 255, 255, 0.85),
+                inset 0 0 0 1.5px rgba(255, 255, 255, 0.4),
+                inset 0 -10px 20px rgba(0, 0, 0, 0.62),
+                inset 0 0 38px rgba(var(--rgb), 0.65),
+                0 26px 50px -6px rgba(0, 0, 0, 0.98),
+                0 0 54px rgba(var(--rgb), 0.8);
+        }
+
+        .orb-btn:active {
+            --scale: 0.94;
+            --ty: 2px;
+            transition-duration: 0.08s;
+        }
+
+        /* ガラス表面スポットライト反射 */
+        .orb-gloss {
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: radial-gradient(
+                circle 95px at var(--spot-x) var(--spot-y),
+                rgba(255, 255, 255, 0.3) 0%,
+                rgba(var(--rgb), 0.24) 38%,
+                transparent 75%
+            );
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+        .orb-btn:hover .orb-gloss {
+            opacity: 1;
+        }
+
+        /* 2重逆回転オービタルリング */
+        .orbital-outer {
+            position: absolute;
+            inset: 6px;
+            border-radius: 9999px;
+            border: 1px dashed rgba(255, 255, 255, 0.42);
+            animation: spinCW 22s linear infinite;
+        }
+        .orbital-inner {
+            position: absolute;
+            inset: 13px;
+            border-radius: 9999px;
+            border: 1px dotted rgba(255, 255, 255, 0.28);
+            animation: spinCCW 32s linear infinite;
+        }
+        .orb-btn:hover .orbital-outer {
+            border-color: rgba(255, 255, 255, 0.88);
+            animation-duration: 7s;
+        }
+        .orb-btn:hover .orbital-inner {
+            border-color: rgba(255, 255, 255, 0.65);
+            animation-duration: 10s;
+        }
+
+        /* クリック時のネオン波紋エフェクト */
+        @keyframes rippleExpand {
+            0% {
+                transform: scale(0);
+                opacity: 0.9;
+            }
+            100% {
+                transform: scale(2.8);
+                opacity: 0;
+            }
+        }
+        .ripple-layer {
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .ripple-ring {
+            position: absolute;
+            border-radius: 9999px;
+            pointer-events: none;
+            animation: rippleExpand 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* サブ画面用「← 戻る」ボタン */
+        .back-btn {
+            background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(5, 9, 18, 0.96));
+            border: 1.5px solid rgba(var(--active-rgb), 0.55);
+            box-shadow: 0 0 18px rgba(var(--active-rgb), 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+            transition: transform 0.22s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .back-btn > * {
+            pointer-events: none;
+        }
+        .back-btn:hover {
+            border-color: #ffffff;
+            box-shadow: 0 0 26px rgba(var(--active-rgb), 0.52), inset 0 1px 2px rgba(255, 255, 255, 0.4);
+            transform: translateY(-2px);
+        }
+        .back-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="relative flex items-center justify-center p-4 sm:p-8 antialiased selection:bg-cyan-500/30">
+
+    <!-- 背景レイヤー（z-index: 1〜5 / pointer-events: none） -->
+    <div class="cyber-grid"></div>
+    <div class="ambient-aura"></div>
+    <canvas id="starfield"></canvas>
+
+    <!-- 四隅HUDフレーム（z-index: 5 / pointer-events: none） -->
+    <div class="hud-frame">
+        <div class="hud-corner absolute top-0 left-0 w-7 h-7 sm:w-11 sm:h-11 border-t-2 border-l-2 rounded-tl-lg">
+            <div class="absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-white/50"></div>
+        </div>
+        <div class="hud-corner absolute top-0 right-0 w-7 h-7 sm:w-11 sm:h-11 border-t-2 border-r-2 rounded-tr-lg">
+            <div class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/50"></div>
+        </div>
+        <div class="hud-corner absolute bottom-0 left-0 w-7 h-7 sm:w-11 sm:h-11 border-b-2 border-l-2 rounded-bl-lg">
+            <div class="absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-white/50"></div>
+        </div>
+        <div class="hud-corner absolute bottom-0 right-0 w-7 h-7 sm:w-11 sm:h-11 border-b-2 border-r-2 rounded-br-lg">
+            <div class="absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/50"></div>
+        </div>
+    </div>
+
+    <!-- メインステージ（z-index: 20 / pointer-events: auto） -->
+    <main class="cockpit-stage w-full max-w-[360px] sm:max-w-[560px] md:max-w-[760px] py-4 flex flex-col items-center justify-center">
+
+        <!-- =========================================================
+             INITIAL VIEW: #view-home（3つのカテゴリー＆ダイレクトオーブ）
+             ========================================================= -->
+        <section id="view-home" aria-label="コマンドランチャー" class="view-panel is-active is-visible">
+            <!-- コンパクトSFヘッダー -->
+            <header class="flex flex-col items-center text-center mb-7 sm:mb-10">
+                <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-900/75 border border-cyan-400/35 backdrop-blur-md mb-2.5 shadow-[0_0_20px_rgba(0,240,255,0.12)]">
+                    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]"></span>
+                    <span class="font-orbitron text-[10px] sm:text-xs tracking-[0.24em] text-cyan-200 uppercase">COMMAND LAUNCHER // SYSTEM READY</span>
+                </div>
+                <h1 class="font-orbitron text-lg sm:text-2xl font-extrabold tracking-[0.18em] text-white drop-shadow-[0_0_14px_rgba(0,240,255,0.35)]">
+                    CYBER PORTAL
+                </h1>
+            </header>
+
+            <!-- 3つの大型ネオン正円ボタン -->
+            <div class="grid grid-cols-2 md:grid-cols-3 place-items-center gap-5 sm:gap-8 md:gap-10 w-full max-w-[330px] sm:max-w-[440px] md:max-w-[680px]">
+
+                <!-- 1. 4択クイズ (Neon Cyan #00f0ff) -->
+                <button
+                    type="button"
+                    class="orb-btn nav-trigger w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-target="view-quiz"
+                    data-accent="0, 240, 255"
+                    style="--rgb: 0, 240, 255;"
+                    aria-label="4択クイズ 教科選択へ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-cyan-100">01</span>
+                        <!-- 4択グリッド・クイズSVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-white drop-shadow-[0_0_10px_rgba(0,240,255,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+                            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+                            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+                            <path d="M14.5 17l2 2 3.5-4"/>
+                        </svg>
+                        <span class="text-white font-black text-[17px] sm:text-[20px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            4択クイズ
+                        </span>
+                        <span class="font-orbitron text-[8.5px] sm:text-[9.5px] tracking-[0.18em] text-cyan-100 mt-1 uppercase">
+                            6 SUBJECTS
+                        </span>
+                    </span>
+                </button>
+
+                <!-- 2. 数学物理公式集 (Neon Violet #a855f7) -->
+                <a
+                    href="https://16315014-art.github.io/math-and-phys/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-accent="168, 85, 247"
+                    style="--rgb: 168, 85, 247;"
+                    aria-label="数学物理公式集"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-purple-100">02</span>
+                        <!-- サイン波・数式SVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-white drop-shadow-[0_0_10px_rgba(168,85,247,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 12c2.5-6 5.5-6 8 0s5.5 6 8 0"/>
+                            <path d="M4 18h16"/>
+                            <path d="M12 4v16"/>
+                        </svg>
+                        <span class="text-white font-extrabold text-[15px] sm:text-[17.5px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            数学物理
+                        </span>
+                        <span class="text-purple-100 font-black text-[16px] sm:text-[19px] leading-tight tracking-wider mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            公式集
+                        </span>
+                    </span>
+                </a>
+
+                <!-- 3. ひまつぶし (Neon Amber Gold #f59e0b) -->
+                <button
+                    type="button"
+                    class="orb-btn nav-trigger col-span-2 md:col-span-1 w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-target="view-games"
+                    data-accent="245, 158, 11"
+                    style="--rgb: 245, 158, 11;"
+                    aria-label="ひまつぶし ミニゲーム選択へ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-amber-100">03</span>
+                        <!-- ゲームパッド・スパークSVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-white drop-shadow-[0_0_10px_rgba(245,158,11,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2.5" y="6.5" width="19" height="11" rx="5.5"/>
+                            <path d="M6.5 12h4"/>
+                            <path d="M8.5 10v4"/>
+                            <circle cx="15.5" cy="10.8" r="0.9" fill="currentColor"/>
+                            <circle cx="17.8" cy="13.2" r="0.9" fill="currentColor"/>
+                        </svg>
+                        <span class="text-white font-black text-[16.5px] sm:text-[19.5px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            ひまつぶし
+                        </span>
+                        <span class="font-orbitron text-[8.5px] sm:text-[9.5px] tracking-[0.18em] text-amber-100 mt-1 uppercase">
+                            3 GAMES
+                        </span>
+                    </span>
+                </button>
+
+            </div>
+        </section>
+
+        <!-- =========================================================
+             SUB-VIEW 1: #view-quiz（4択クイズ // SUBJECT SELECT）
+             ========================================================= -->
+        <section id="view-quiz" aria-label="4択クイズ 教科選択" class="view-panel">
+            <!-- トップバー（戻るボタン＆カテゴリータイトル） -->
+            <div class="flex items-center justify-between gap-3 w-full max-w-[330px] sm:max-w-[540px] md:max-w-[660px] mb-6 sm:mb-8 px-1">
+                <button
+                    type="button"
+                    class="back-btn nav-trigger inline-flex items-center gap-2 px-4 py-2 rounded-full text-white font-bold text-xs sm:text-sm tracking-wider cursor-pointer"
+                    data-target="view-home"
+                    data-accent="0, 240, 255"
+                >
+                    <span class="text-cyan-300">←</span>
+                    <span>戻る</span>
+                </button>
+
+                <div class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/75 border border-cyan-400/40 backdrop-blur-md">
+                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#00f0ff]"></span>
+                    <span class="font-orbitron text-[10px] sm:text-xs tracking-[0.18em] text-cyan-100">4択クイズ // SUBJECT SELECT</span>
+                </div>
+            </div>
+
+            <!-- 6教科正円ボタン（デスクトップ・タブレット: 3列×2行 / スマホ: 2列×3行） -->
+            <div class="grid grid-cols-2 md:grid-cols-3 place-items-center gap-4 sm:gap-7 md:gap-9 w-full max-w-[330px] sm:max-w-[540px] md:max-w-[660px]">
+
+                <!-- 1. 生物4択クイズ (Neon Emerald #10b981) -->
+                <a
+                    href="https://16315014-art.github.io/biology_quiz/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="16, 185, 129"
+                    style="--rgb: 16, 185, 129;"
+                    aria-label="生物4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-emerald-100">01</span>
+                        <!-- DNA二重らせんSVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(16,185,129,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                            <path d="M7 3c0 6 10 6 10 12s-10 6-10 6"/>
+                            <path d="M17 3c0 6-10 6-10 12s10 6 10 6"/>
+                            <path d="M8.5 6h7M8.5 12h7M8.5 18h7"/>
+                        </svg>
+                        <span class="text-white font-black text-[16px] sm:text-[18px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">生物</span>
+                        <span class="text-emerald-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+                <!-- 2. 化学4択クイズ (Neon Sky Blue #38bdf8) -->
+                <a
+                    href="https://16315014-art.github.io/chemical-question/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="56, 189, 248"
+                    style="--rgb: 56, 189, 248;"
+                    aria-label="化学4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-sky-100">02</span>
+                        <!-- 三角フラスコSVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(56,189,248,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 3h6M10 3v5.5L5.5 17A2.5 2.5 0 0 0 7.7 20.5h8.6A2.5 2.5 0 0 0 18.5 17L14 8.5V3"/>
+                            <path d="M7.5 14h9"/>
+                        </svg>
+                        <span class="text-white font-black text-[16px] sm:text-[18px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">化学</span>
+                        <span class="text-sky-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+                <!-- 3. 英語4択クイズ (Royal Neon Blue #3b82f6) -->
+                <a
+                    href="https://16315014-art.github.io/English.quiz/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="59, 130, 246"
+                    style="--rgb: 59, 130, 246;"
+                    aria-label="英語4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-blue-100">03</span>
+                        <!-- 地球儀・オービットSVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(59,130,246,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                            <circle cx="12" cy="12" r="9"/>
+                            <ellipse cx="12" cy="12" rx="4" ry="9"/>
+                            <path d="M3.5 12h17"/>
+                        </svg>
+                        <span class="text-white font-black text-[16px] sm:text-[18px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">英語</span>
+                        <span class="text-blue-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+                <!-- 4. 政治経済4択クイズ (Neon Lime #a3e635) -->
+                <a
+                    href="https://16315014-art.github.io/Economy.quiz/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="163, 230, 53"
+                    style="--rgb: 163, 230, 53;"
+                    aria-label="政治経済4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-lime-100">04</span>
+                        <!-- 天秤SVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(163,230,53,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 4v16M8 20h8M5 8h14"/>
+                            <path d="M5 8l-2.5 5h5L5 8zM19 8l-2.5 5h5L19 8z"/>
+                        </svg>
+                        <span class="text-white font-black text-[15px] sm:text-[17px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">政治経済</span>
+                        <span class="text-lime-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+                <!-- 5. 古文漢文4択クイズ (Neon Fuchsia #e879f9) -->
+                <a
+                    href="https://16315014-art.github.io/classical.japa/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="232, 121, 249"
+                    style="--rgb: 232, 121, 249;"
+                    aria-label="古文漢文4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-fuchsia-100">05</span>
+                        <!-- 巻物・書物SVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(232,121,249,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>
+                            <path d="M9 8h6M9 12h6M9 16h4"/>
+                        </svg>
+                        <span class="text-white font-black text-[15px] sm:text-[17px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">古文漢文</span>
+                        <span class="text-fuchsia-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+                <!-- 6. 情報4択クイズ (Neon Coral Orange #fb923c) -->
+                <a
+                    href="https://16315014-art.github.io/information.quiz/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[142px] h-[142px] sm:w-[168px] sm:h-[168px] md:w-[180px] md:h-[180px] p-3"
+                    data-accent="251, 146, 60"
+                    style="--rgb: 251, 146, 60;"
+                    aria-label="情報4択クイズ"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-orange-100">06</span>
+                        <!-- マイクロチップSVGアイコン -->
+                        <svg class="w-6 h-6 my-1 text-white drop-shadow-[0_0_10px_rgba(251,146,60,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="7" y="7" width="10" height="10" rx="1.5"/>
+                            <path d="M9 4v3M15 4v3M9 17v3M15 17v3M4 9h3M4 15h3M17 9h3M17 15h3"/>
+                        </svg>
+                        <span class="text-white font-black text-[16px] sm:text-[18px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">情報</span>
+                        <span class="text-orange-100 font-extrabold text-[13px] sm:text-[14.5px] leading-tight tracking-wider mt-0.5">4択クイズ</span>
+                    </span>
+                </a>
+
+            </div>
+        </section>
+
+        <!-- =========================================================
+             SUB-VIEW 2: #view-games（ひまつぶし // MINI GAMES）
+             ========================================================= -->
+        <section id="view-games" aria-label="ひまつぶし ミニゲーム選択" class="view-panel">
+            <!-- トップバー（戻るボタン＆カテゴリータイトル） -->
+            <div class="flex items-center justify-between gap-3 w-full max-w-[330px] sm:max-w-[540px] md:max-w-[680px] mb-7 sm:mb-9 px-1">
+                <button
+                    type="button"
+                    class="back-btn nav-trigger inline-flex items-center gap-2 px-4 py-2 rounded-full text-white font-bold text-xs sm:text-sm tracking-wider cursor-pointer"
+                    data-target="view-home"
+                    data-accent="245, 158, 11"
+                >
+                    <span class="text-amber-300">←</span>
+                    <span>戻る</span>
+                </button>
+
+                <div class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/75 border border-amber-400/40 backdrop-blur-md">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_#f59e0b]"></span>
+                    <span class="font-orbitron text-[10px] sm:text-xs tracking-[0.18em] text-amber-100">ひまつぶし // MINI GAMES</span>
+                </div>
+            </div>
+
+            <!-- 3つのゲーム正円ボタン（デスクトップ・タブレット: 3列 / スマホ: 2+1中央配置） -->
+            <div class="grid grid-cols-2 md:grid-cols-3 place-items-center gap-5 sm:gap-8 md:gap-10 w-full max-w-[330px] sm:max-w-[440px] md:max-w-[680px]">
+
+                <!-- 1. 元素記号麻雀 (Neon Teal #06b6d4) -->
+                <a
+                    href="https://16315014-art.github.io/element_mahjonggg/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-accent="6, 182, 212"
+                    style="--rgb: 6, 182, 212;"
+                    aria-label="元素記号麻雀"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-cyan-100">01</span>
+                        <!-- 原子軌道・タイルSVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-white drop-shadow-[0_0_10px_rgba(6,182,212,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                            <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+                            <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(30 12 12)"/>
+                            <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-30 12 12)"/>
+                            <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(90 12 12)"/>
+                        </svg>
+                        <span class="text-white font-extrabold text-[15px] sm:text-[17.5px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            元素記号
+                        </span>
+                        <span class="text-cyan-100 font-black text-[16.5px] sm:text-[19.5px] leading-tight tracking-wider mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            麻雀
+                        </span>
+                    </span>
+                </a>
+
+                <!-- 2. GO!GO!戦国ホッピング (Neon Gold #eab308) -->
+                <a
+                    href="https://16315014-art.github.io/go_go.history/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-accent="234, 179, 8"
+                    style="--rgb: 234, 179, 8;"
+                    aria-label="GO!GO!戦国ホッピング"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-yellow-100">02</span>
+                        <!-- 戦国兜・前立てSVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-yellow-100 drop-shadow-[0_0_10px_rgba(234,179,8,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 14a7 7 0 0 1 14 0v3H5v-3z"/>
+                            <path d="M3 17h18"/>
+                            <path d="M7 6c2 2.5 8 2.5 10 0"/>
+                            <path d="M12 3v5"/>
+                        </svg>
+                        <span class="font-orbitron text-yellow-200 font-extrabold text-[13.5px] sm:text-[16px] leading-tight tracking-widest drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            GO!GO!
+                        </span>
+                        <span class="text-white font-extrabold text-[13px] sm:text-[15.5px] leading-tight mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            戦国ホッピング
+                        </span>
+                    </span>
+                </a>
+
+                <!-- 3. 後出しジャンケン (Neon Rose Crimson #f43f5e) -->
+                <a
+                    href="https://16315014-art.github.io/Rock-paper-scissors/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="orb-btn col-span-2 md:col-span-1 w-[148px] h-[148px] sm:w-[178px] sm:h-[178px] md:w-[194px] md:h-[194px] p-3"
+                    data-accent="244, 63, 94"
+                    style="--rgb: 244, 63, 94;"
+                    aria-label="後出しジャンケン"
+                >
+                    <span class="orb-gloss"></span>
+                    <span class="orbital-outer"></span>
+                    <span class="orbital-inner"></span>
+                    <span class="ripple-layer"></span>
+
+                    <span class="relative z-10 flex flex-col items-center justify-center">
+                        <span class="font-orbitron text-[9px] sm:text-[10px] tracking-[0.22em] text-rose-100">03</span>
+                        <!-- ジャンケン・ハンドサインSVGアイコン -->
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7 my-1.5 text-white drop-shadow-[0_0_10px_rgba(244,63,94,0.95)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9.5 11.5V4.5a1.5 1.5 0 0 1 3 0v6.5"/>
+                            <path d="M12.5 11V4.5a1.5 1.5 0 0 1 3 0v7"/>
+                            <path d="M15.5 11.5a1.5 1.5 0 0 1 3 0v3.5a5.5 5.5 0 0 1-5.5 5.5h-2A5.5 5.5 0 0 1 5.5 15v-2.2a1.5 1.5 0 0 1 3 0V14"/>
+                        </svg>
+                        <span class="text-white font-extrabold text-[15px] sm:text-[17.5px] leading-tight tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            後出し
+                        </span>
+                        <span class="text-rose-100 font-black text-[15.5px] sm:text-[18.5px] leading-tight tracking-wider mt-0.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            ジャンケン
+                        </span>
+                    </span>
+                </a>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        (function () {
+            const rootEl = document.documentElement;
+            let activeRgb = '0, 240, 255';
+
+            function setThemeRgb(rgb) {
+                if (!rgb) return;
+                activeRgb = rgb;
+                rootEl.style.setProperty('--active-rgb', rgb);
+            }
+
+            /* =========================================================
+               1. 100%確実な2階層ビュー切り替えロジック
+               ========================================================= */
+            const panels = Array.from(document.querySelectorAll('.view-panel'));
+
+            function activateView(targetId, accentRgb) {
+                const nextPanel = document.getElementById(targetId);
+                if (!nextPanel) return;
+
+                if (accentRgb) {
+                    setThemeRgb(accentRgb);
+                }
+
+                panels.forEach((panel) => {
+                    panel.classList.remove('is-visible', 'is-active');
+                    panel.style.display = 'none';
+                });
+
+                nextPanel.style.display = 'flex';
+                nextPanel.classList.add('is-active');
+
+                // requestAnimationFrame + 40msバックアップで確実にフェード＆ズームインを発火
+                requestAnimationFrame(() => {
+                    nextPanel.classList.add('is-visible');
+                });
+                setTimeout(() => {
+                    if (nextPanel.classList.contains('is-active')) {
+                        nextPanel.classList.add('is-visible');
+                    }
+                }, 40);
+            }
+
+            // 各 .nav-trigger への直接バインド
+            document.querySelectorAll('.nav-trigger').forEach((trigger) => {
+                trigger.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const targetId = trigger.getAttribute('data-target');
+                    const accent = trigger.getAttribute('data-accent');
+                    activateView(targetId, accent);
+                });
+            });
+
+            // ドキュメント全体でのイベント委譲バックアップ
+            document.addEventListener('click', (e) => {
+                const trigger = e.target.closest('.nav-trigger');
+                if (!trigger) return;
+                e.preventDefault();
+                const targetId = trigger.getAttribute('data-target');
+                const accent = trigger.getAttribute('data-accent');
+                activateView(targetId, accent);
+            });
+
+            /* =========================================================
+               2. 3Dパララックスチルト・ガラス反射・ネオンリップル演出
+               ========================================================= */
+            document.querySelectorAll('.orb-btn').forEach((orb) => {
+                const accent = orb.getAttribute('data-accent') || '0, 240, 255';
+
+                orb.addEventListener('pointerenter', () => {
+                    setThemeRgb(accent);
+                });
+
+                orb.addEventListener('pointermove', (e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    const rect = orb.getBoundingClientRect();
+                    const relX = e.clientX - rect.left;
+                    const relY = e.clientY - rect.top;
+                    const normX = (relX / rect.width) - 0.5;
+                    const normY = (relY / rect.height) - 0.5;
+
+                    orb.style.setProperty('--rx', `${(-normY * 22).toFixed(2)}deg`);
+                    orb.style.setProperty('--ry', `${(normX * 22).toFixed(2)}deg`);
+                    orb.style.setProperty('--spot-x', `${relX.toFixed(1)}px`);
+                    orb.style.setProperty('--spot-y', `${relY.toFixed(1)}px`);
+                });
+
+                orb.addEventListener('pointerleave', () => {
+                    orb.style.setProperty('--rx', '0deg');
+                    orb.style.setProperty('--ry', '0deg');
+                });
+
+                orb.addEventListener('pointerdown', (e) => {
+                    const rippleLayer = orb.querySelector('.ripple-layer');
+                    if (!rippleLayer) return;
+
+                    const rect = orb.getBoundingClientRect();
+                    const size = Math.max(rect.width, rect.height);
+                    const x = (e.clientX ? e.clientX - rect.left : rect.width / 2) - size / 2;
+                    const y = (e.clientY ? e.clientY - rect.top : rect.height / 2) - size / 2;
+
+                    [0, 110].forEach((delay, idx) => {
+                        setTimeout(() => {
+                            const ring = document.createElement('span');
+                            ring.className = 'ripple-ring';
+                            ring.style.width = `${size}px`;
+                            ring.style.height = `${size}px`;
+                            ring.style.left = `${x}px`;
+                            ring.style.top = `${y}px`;
+                            ring.style.background = idx === 0
+                                ? `radial-gradient(circle, rgba(${accent}, 0.65) 0%, transparent 68%)`
+                                : `radial-gradient(circle, transparent 46%, rgba(${accent}, 0.65) 62%, transparent 74%)`;
+                            rippleLayer.appendChild(ring);
+                            setTimeout(() => ring.remove(), 720);
+                        }, delay);
+                    });
+                });
+            });
+
+            /* =========================================================
+               3. 深宇宙コンステレーションCanvas（エラー分離済み）
+               ========================================================= */
+            try {
+                const canvas = document.getElementById('starfield');
+                if (canvas) {
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        let w = 0;
+                        let h = 0;
+                        let stars = [];
+                        const cursor = { x: -9999, y: -9999, active: false };
+
+                        const resizeCanvas = () => {
+                            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                            w = window.innerWidth;
+                            h = window.innerHeight;
+                            canvas.width = w * dpr;
+                            canvas.height = h * dpr;
+                            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                            const count = Math.min(Math.floor((w * h) / 19000), 64);
+                            stars = Array.from({ length: count }, () => ({
+                                x: Math.random() * w,
+                                y: Math.random() * h,
+                                r: Math.random() * 1.6 + 0.6,
+                                vx: (Math.random() - 0.5) * 0.32,
+                                vy: (Math.random() - 0.5) * 0.32,
+                                phase: Math.random() * Math.PI * 2
+                            }));
+                        };
+
+                        window.addEventListener('pointermove', (e) => {
+                            cursor.x = e.clientX;
+                            cursor.y = e.clientY;
+                            cursor.active = true;
+                        });
+                        window.addEventListener('pointerleave', () => {
+                            cursor.active = false;
+                        });
+                        window.addEventListener('resize', resizeCanvas);
+
+                        const renderLoop = () => {
+                            ctx.clearRect(0, 0, w, h);
+                            const linkDist = w < 640 ? 95 : 135;
+
+                            for (let i = 0; i < stars.length; i++) {
+                                const s = stars[i];
+                                s.x += s.vx;
+                                s.y += s.vy;
+                                s.phase += 0.022;
+
+                                if (s.x < 0) s.x = w;
+                                if (s.x > w) s.x = 0;
+                                if (s.y < 0) s.y = h;
+                                if (s.y > h) s.y = 0;
+
+                                for (let j = i + 1; j < stars.length; j++) {
+                                    const s2 = stars[j];
+                                    const dist = Math.hypot(s.x - s2.x, s.y - s2.y);
+                                    if (dist < linkDist) {
+                                        const lineAlpha = (1 - dist / linkDist) * 0.08;
+                                        ctx.beginPath();
+                                        ctx.moveTo(s.x, s.y);
+                                        ctx.lineTo(s2.x, s2.y);
+                                        ctx.strokeStyle = `rgba(148, 163, 184, ${lineAlpha.toFixed(3)})`;
+                                        ctx.lineWidth = 0.75;
+                                        ctx.stroke();
+                                    }
+                                }
+
+                                if (cursor.active) {
+                                    const cDist = Math.hypot(s.x - cursor.x, s.y - cursor.y);
+                                    if (cDist < 170) {
+                                        const cAlpha = (1 - cDist / 170) * 0.22;
+                                        ctx.beginPath();
+                                        ctx.moveTo(s.x, s.y);
+                                        ctx.lineTo(cursor.x, cursor.y);
+                                        ctx.strokeStyle = `rgba(${activeRgb}, ${cAlpha.toFixed(3)})`;
+                                        ctx.lineWidth = 0.9;
+                                        ctx.stroke();
+                                    }
+                                }
+
+                                const alpha = 0.22 + Math.sin(s.phase) * 0.14;
+                                ctx.beginPath();
+                                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                                ctx.fillStyle = `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+                                ctx.fill();
+                            }
+
+                            requestAnimationFrame(renderLoop);
+                        };
+
+                        resizeCanvas();
+                        renderLoop();
+                    }
+                }
+            } catch (e) {
+                // Canvas描画エラーがナビゲーションへ影響しないよう分離
+            }
+        })();
+    </script>
+</body>
+</html>
